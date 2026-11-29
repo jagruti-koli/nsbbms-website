@@ -1,5 +1,5 @@
 
-import { useEffect, useRef } from "react";
+import { useLayoutEffect, useRef } from "react";
 import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 
@@ -139,7 +139,7 @@ function OurApproachSection() {
   const compassRef = useRef(null);
   const progressRef = useRef(null);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const section = sectionRef.current;
     const stage = stageRef.current;
 
@@ -241,6 +241,9 @@ function OurApproachSection() {
             pin: stage,
             scrub: 1,
             anticipatePin: 1,
+            pinSpacing: true,
+            invalidateOnRefresh: true,
+            fastScrollEnd: true,
           },
         });
 
@@ -394,13 +397,38 @@ function OurApproachSection() {
       });
     }, section);
 
-    return () => ctx.revert();
+    // Refresh measurements after images finish loading so the pinned stage
+    // and following sections use accurate document positions.
+    const images = Array.from(section.querySelectorAll("img"));
+    let refreshQueued = false;
+    const queueRefresh = () => {
+      if (refreshQueued) return;
+      refreshQueued = true;
+      requestAnimationFrame(() => {
+        refreshQueued = false;
+        ScrollTrigger.refresh();
+      });
+    };
+    const pendingImages = images.filter((image) => !image.complete);
+    pendingImages.forEach((image) => {
+      image.addEventListener("load", queueRefresh, { once: true });
+      image.addEventListener("error", queueRefresh, { once: true });
+    });
+    queueRefresh();
+
+    return () => {
+      pendingImages.forEach((image) => {
+        image.removeEventListener("load", queueRefresh);
+        image.removeEventListener("error", queueRefresh);
+      });
+      ctx.revert();
+    };
   }, []);
 
   return (
     <section
       ref={sectionRef}
-      className="relative overflow-hidden bg-[#f8faf8] text-[#263c35]"
+      className="relative bg-[#f8faf8] text-[#263c35]"
     >
       <div
         ref={stageRef}
